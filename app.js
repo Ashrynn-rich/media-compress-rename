@@ -349,17 +349,30 @@
     }
   });
 
+  // 起始編號：打幾位就用幾位（預設 001），超過位數自然進位
+  function numberFormatter(input) {
+    const raw = (input.value || "").replace(/\D/g, "") || "001";
+    const start = parseInt(raw, 10);
+    const width = raw.length;
+    return (idx) => String(start + idx).padStart(width, "0");
+  }
+  document.querySelectorAll("#image-start, .v-start").forEach((el) => {
+    el.addEventListener("input", () => {
+      const cleaned = el.value.replace(/\D/g, "");
+      if (cleaned !== el.value) el.value = cleaned;
+    });
+  });
+
   imageDownloadBtn.addEventListener("click", async () => {
     if (imageItems.some((it) => !it.outBlob)) {
       imageProgress.textContent = "⚠️ 有圖片還沒處理，請先按「開始壓縮圖片」。";
       return;
     }
     const prefix = imagePrefixInput.value || "";
-    const start = parseInt(imageStartInput.value, 10) || 0;
-    const digits = Math.max(3, String(start + imageItems.length - 1).length);
+    const fmtNum = numberFormatter(imageStartInput);
     const zip = new JSZip();
     imageItems.forEach((item, idx) => {
-      const num = String(start + idx).padStart(digits, "0");
+      const num = fmtNum(idx);
       const ext = item.outExt || extOf(item.name);
       zip.file(`${prefix}${num}.${ext}`, item.outBlob || item.file);
     });
@@ -623,10 +636,9 @@
       const ui = videoCategoryUI[cat];
       const items = videoCategories[cat];
       const prefix = ui.prefixInput.value || "";
-      const start = parseInt(ui.startInput.value, 10) || 0;
-      const digits = Math.max(3, String(start + items.length - 1).length);
+      const fmtNum = numberFormatter(ui.startInput);
       items.forEach((item, idx) => {
-        const num = String(start + idx).padStart(digits, "0");
+        const num = fmtNum(idx);
         const ext = item.outExt || extOf(item.name);
         zip.file(`${prefix}${num}.${ext}`, item.outBlob || item.file);
       });

@@ -246,7 +246,7 @@
 
 <header>
   <h1>圖片影片壓縮改名工具</h1>
-  <span class="version">v1.2.0</span>
+  <span class="version">v1.2.1</span>
 </header>
 
 <div class="tabs">
@@ -266,7 +266,7 @@
           <input type="text" id="image-prefix" placeholder="例如：進料單">
         </label>
         <label>起始編號
-          <input type="number" id="image-start" value="1" min="0">
+          <input type="text" id="image-start" value="001" inputmode="numeric" pattern="[0-9]*">
         </label>
       </div>
       <div class="toggle-row">
@@ -297,7 +297,7 @@
       <h2>🔁 循環影片 <span class="badge">目標：3MB 以下</span></h2>
       <div class="naming-row">
         <label>前缀文字 <input type="text" class="v-prefix" placeholder="例如：A案"></label>
-        <label>起始編號 <input type="number" class="v-start" value="1" min="0"></label>
+        <label>起始編號 <input type="text" class="v-start" value="001" inputmode="numeric" pattern="[0-9]*"></label>
       </div>
       <div class="dropzone v-dropzone">
         拖放影片到這裡，或點擊選擇檔案（可多選）
@@ -311,7 +311,7 @@
       <h2>📁 專案影片 <span class="badge">目標：30MB 以下</span></h2>
       <div class="naming-row">
         <label>前缀文字 <input type="text" class="v-prefix" placeholder="例如：A案"></label>
-        <label>起始編號 <input type="number" class="v-start" value="1" min="0"></label>
+        <label>起始編號 <input type="text" class="v-start" value="001" inputmode="numeric" pattern="[0-9]*"></label>
       </div>
       <div class="dropzone v-dropzone">
         拖放影片到這裡，或點擊選擇檔案（可多選）
@@ -325,7 +325,7 @@
       <h2>🎬 首屏影片 <span class="badge">目標：30MB 以下</span></h2>
       <div class="naming-row">
         <label>前缀文字 <input type="text" class="v-prefix" placeholder="例如：A案"></label>
-        <label>起始編號 <input type="number" class="v-start" value="1" min="0"></label>
+        <label>起始編號 <input type="text" class="v-start" value="001" inputmode="numeric" pattern="[0-9]*"></label>
       </div>
       <div class="dropzone v-dropzone">
         拖放影片到這裡，或點擊選擇檔案（可多選）
