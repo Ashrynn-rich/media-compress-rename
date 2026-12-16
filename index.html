@@ -209,6 +209,9 @@
   .status-ok { color: var(--ok); }
   .status-warn { color: var(--warn); }
   .status-skip { color: var(--muted); }
+  .card .cover-row { display:flex; align-items:center; gap:8px; font-size:11px; padding: 0 8px 6px; color: var(--muted); }
+  .card .cover-row img { width:72px; height:44px; object-fit:contain; border-radius:4px; border:1px solid var(--border); cursor:zoom-in; background:#000; flex:none; }
+  .card .cover-row .cover-label { font-weight:600; color: var(--text); }
   .actions-row {
     display: flex; align-items: center; gap: 10px; margin-top: 16px; flex-wrap: wrap;
   }
@@ -246,7 +249,7 @@
 
 <header>
   <h1>圖片影片壓縮改名工具</h1>
-  <span class="version">v1.2.1</span>
+  <span class="version">v1.3.0</span>
 </header>
 
 <div class="tabs">
@@ -322,7 +325,7 @@
     </div>
 
     <div class="section" data-category="intro">
-      <h2>🎬 首屏影片 <span class="badge">目標：30MB 以下</span></h2>
+      <h2>🎬 首屏影片 <span class="badge">目標：30MB 以下</span> <span class="badge">自動截第一格為封面（同名 .jpg）</span></h2>
       <div class="naming-row">
         <label>前缀文字 <input type="text" class="v-prefix" placeholder="例如：A案"></label>
         <label>起始編號 <input type="text" class="v-start" value="001" inputmode="numeric" pattern="[0-9]*"></label>

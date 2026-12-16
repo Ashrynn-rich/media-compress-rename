@@ -426,6 +426,8 @@
   function renderVideoGrid(cat) {
     const ui = videoCategoryUI[cat];
     const items = videoCategories[cat];
+    // 首屏影片：進入首屏區（上傳或從其他區拖進來）就自動擷取封面，已擷取過的不重做
+    if (cat === "intro") items.forEach(ensureCover);
     ui.grid.innerHTML = "";
     ui.emptyHint.hidden = items.length > 0;
     items.forEach((item, idx) => {
@@ -445,11 +447,15 @@
           ${fmtSize(item.size)}
         </div>
         <div class="status-line ${item.statusClass || ""}">${item.statusText || ""}</div>
+        ${cat === "intro" ? coverRowHtml(item) : ""}
       `;
+      const coverImg = card.querySelector(".cover-row img");
+      if (coverImg) coverImg.addEventListener("click", () => openLightboxImage(item.cover.url));
       card.querySelector(".remove-btn").addEventListener("click", (e) => {
         e.stopPropagation();
         if (isLocked(card)) return;
         URL.revokeObjectURL(item.url);
+        if (item.cover && item.cover.url) URL.revokeObjectURL(item.cover.url);
         items.splice(idx, 1);
         videoProcessed = false;
         updateVideoActionState();
@@ -524,6 +530,142 @@
       return ffmpeg;
     })();
     return ffmpegPromise;
+  }
+
+  // ---------- 首屏影片封面（第一格畫面） ----------
+  const COVER_TARGET = 500 * 1024;
+
+  function coverRowHtml(item) {
+    const c = item.cover;
+    if (!c || c.status === "pending") {
+      return `<div class="cover-row">⏳ 正在擷取封面（第一格）...</div>`;
+    }
+    if (c.status === "fail") {
+      return `<div class="cover-row status-warn">⚠️ 無法擷取封面，下載時不會附封面</div>`;
+    }
+    const sizeNote = c.ok
+      ? `${c.width}×${c.height}，${fmtSize(c.size)}`
+      : `${c.width}×${c.height}，${fmtSize(c.size)}（畫質已達下限，仍超過 500KB）`;
+    return `<div class="cover-row${c.ok ? "" : " status-warn"}"><img src="${c.url}" alt="封面" draggable="false"><span><span class="cover-label">封面</span><br>${sizeNote}</span></div>`;
+  }
+
+  // 與圖片相同：JPG 品質從 0.92 每次降 0.08，最低 0.3，直到小於目標
+  async function canvasToJpegUnder(canvas, targetBytes) {
+    let quality = 0.92;
+    let blob = await new Promise((res) => canvas.toBlob(res, "image/jpeg", quality));
+    while (blob.size > targetBytes && quality > 0.3) {
+      quality = Math.max(0.3, quality - 0.08);
+      blob = await new Promise((res) => canvas.toBlob(res, "image/jpeg", quality));
+    }
+    return { blob, ok: blob.size <= targetBytes };
+  }
+
+  function drawToCanvas(source, w, h) {
+    const canvas = document.createElement("canvas");
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = "#000000";
+    ctx.fillRect(0, 0, w, h);
+    ctx.drawImage(source, 0, 0, w, h);
+    return canvas;
+  }
+
+  // 方法一：用瀏覽器內建播放器跳到開頭，畫出第一格
+  function grabFirstFrameWithVideo(url) {
+    return new Promise((resolve, reject) => {
+      const v = document.createElement("video");
+      v.muted = true;
+      v.playsInline = true;
+      v.setAttribute("playsinline", "");
+      v.preload = "auto";
+      let done = false;
+      const finish = (fn, arg) => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        v.removeAttribute("src");
+        try { v.load(); } catch (e) {}
+        fn(arg);
+      };
+      const timer = setTimeout(() => finish(reject, new Error("逾時")), 20000);
+      v.onerror = () => finish(reject, new Error("瀏覽器無法解碼此影片"));
+      v.onloadeddata = () => {
+        if (!v.videoWidth || !v.videoHeight) {
+          finish(reject, new Error("讀不到畫面（可能是瀏覽器不支援的編碼）"));
+          return;
+        }
+        // 跳到一個極小的時間點，確保瀏覽器真的把第一格畫出來（Safari 停在 0 有時不畫）
+        v.onseeked = () => {
+          try {
+            finish(resolve, drawToCanvas(v, v.videoWidth, v.videoHeight));
+          } catch (e) {
+            finish(reject, e);
+          }
+        };
+        v.currentTime = 0.001;
+      };
+      v.src = url;
+    });
+  }
+
+  // 方法二：瀏覽器解不了（例如 Windows Chrome 遇到 iPhone 的 HEVC .mov），改用 ffmpeg 取出第一格
+  async function grabFirstFrameWithFFmpeg(item) {
+    if (location.protocol === "file:") throw new Error("本機檔案模式無法使用 ffmpeg");
+    const ffmpeg = await getFFmpeg();
+    const inName = `cover_in_${item.id}.${extOf(item.name) || "mp4"}`;
+    const outName = `cover_out_${item.id}.png`;
+    try {
+      await ffmpeg.writeFile(inName, new Uint8Array(await item.file.arrayBuffer()));
+      await ffmpeg.exec(["-i", inName, "-frames:v", "1", outName]);
+      const data = await ffmpeg.readFile(outName);
+      const bitmap = await createImageBitmap(new Blob([data], { type: "image/png" }));
+      const canvas = drawToCanvas(bitmap, bitmap.width, bitmap.height);
+      if (bitmap.close) bitmap.close();
+      return canvas;
+    } finally {
+      try { await ffmpeg.deleteFile(inName); } catch (e) {}
+      try { await ffmpeg.deleteFile(outName); } catch (e) {}
+    }
+  }
+
+  function ensureCover(item) {
+    if (item.coverPromise) return item.coverPromise;
+    item.cover = { status: "pending" };
+    item.coverPromise = (async () => {
+      let canvas = null;
+      try {
+        canvas = await grabFirstFrameWithVideo(item.url);
+      } catch (e1) {
+        try {
+          canvas = await grabFirstFrameWithFFmpeg(item);
+        } catch (e2) {
+          canvas = null;
+        }
+      }
+      if (!canvas) {
+        item.cover = { status: "fail" };
+      } else {
+        const { blob, ok } = await canvasToJpegUnder(canvas, COVER_TARGET);
+        item.cover = {
+          status: "ok",
+          blob,
+          ok,
+          size: blob.size,
+          width: canvas.width,
+          height: canvas.height,
+          url: URL.createObjectURL(blob),
+        };
+      }
+      // 擷取期間影片可能被拖到別區，只在它還在首屏區時重畫
+      if (videoCategories.intro.includes(item)) renderVideoGrid("intro");
+      return item.cover;
+    })().catch(() => {
+      item.cover = { status: "fail" };
+      if (videoCategories.intro.includes(item)) renderVideoGrid("intro");
+      return item.cover;
+    });
+    return item.coverPromise;
   }
 
   async function compressVideoItem(item, targetBytes) {
@@ -631,7 +773,19 @@
       videoProgress.textContent = "⚠️ 有影片還沒處理（或換過分組），請先按「開始壓縮影片」。";
       return;
     }
+    // 首屏封面還在擷取的話，先等全部完成，避免 ZIP 少封面
+    const introItems = videoCategories.intro.slice();
+    if (introItems.some((it) => !it.cover || it.cover.status === "pending")) {
+      videoProgress.textContent = "等待首屏影片封面擷取完成...";
+      videoDownloadBtn.disabled = true;
+      try {
+        await Promise.all(introItems.map(ensureCover));
+      } finally {
+        videoDownloadBtn.disabled = false;
+      }
+    }
     const zip = new JSZip();
+    let coverMissing = 0;
     ["loop", "project", "intro"].forEach((cat) => {
       const ui = videoCategoryUI[cat];
       const items = videoCategories[cat];
@@ -641,12 +795,21 @@
         const num = fmtNum(idx);
         const ext = item.outExt || extOf(item.name);
         zip.file(`${prefix}${num}.${ext}`, item.outBlob || item.file);
+        if (cat === "intro") {
+          if (item.cover && item.cover.status === "ok") {
+            zip.file(`${prefix}${num}.jpg`, item.cover.blob);
+          } else {
+            coverMissing++;
+          }
+        }
       });
     });
     videoProgress.textContent = "打包 ZIP 中...";
     const blob = await zip.generateAsync({ type: "blob" });
     downloadBlob(blob, "影片.zip");
-    videoProgress.textContent = "已下載 ZIP。";
+    videoProgress.textContent = coverMissing
+      ? `已下載 ZIP。（有 ${coverMissing} 支首屏影片無法擷取封面，未附封面）`
+      : "已下載 ZIP。";
   });
 
   updateVideoActionState();
